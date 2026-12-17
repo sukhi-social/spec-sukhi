@@ -18,6 +18,24 @@ All four are drafts, and sukhi implements them. They moved here from
 [`docs/specs`](https://github.com/sukhi-social/sukhi-fedi/tree/main/docs/specs) in sukhi-fedi,
 where they were numbered `sukhi-0001` to `sukhi-0004`.
 
+## Building the site
+
+The pages are static HTML, built from the files in `specs/`. No script runs in them.
+
+```
+pnpm install
+pnpm build      # writes dist/
+```
+
+`site/build.mjs` reads the front matter of each file for the id, version, topics and names, and writes:
+
+- `/` and `/ja/`: the index, with the topics.
+- `/sukhi-<number>/<version>/`: the identifier page (the English text).
+- `/<lang>/sukhi-<number>-<title>/<version>/`: the readable URL.
+- `/topics/<topic>/`, `/how-to-read/`, and the same under `/ja/`.
+
+Topic names for each language are in `site/topics.json`. Where `dist/` is served from is not decided yet.
+
 ## Identifiers
 
 - A specification is named `sukhi-<number>`: `sukhi-1`, `sukhi-2`, … `sukhi-10000`.
@@ -67,4 +85,5 @@ A copy must credit the specification and its `authors` (and `translators`, for a
 
 - Whether `/<version>` can be left out to mean the latest version.
 - A hash of the normative English text, printed next to the identifier as a check. It would never be part of the name.
+- A 301 from an old title in a readable URL to the current one. A static host needs its own redirect file for that.
 - The licence for code (for example the checker). It will be chosen when code arrives here.
