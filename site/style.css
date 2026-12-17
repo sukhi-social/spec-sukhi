@@ -62,9 +62,7 @@ h3 { font-size: 1.1rem; margin: 2rem 0 0.5rem; }
 h4 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
 p, ul, ol { margin: 0 0 1rem; }
 li { margin-bottom: 0.3rem; }
-.lead { font-size: 1.1rem; color: var(--muted); }
-.crumb { margin: 0; font-size: 0.95rem; }
-.crumb a { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* a heading's own link, shown on hover or focus */
 .anchor { margin-left: 0.4rem; text-decoration: none; opacity: 0; font-weight: 400; }
@@ -96,7 +94,6 @@ th { background: var(--surface); font-weight: 600; white-space: nowrap; }
 }
 .chips a:hover { border-color: var(--accent); color: var(--accent); }
 
-.topics h2 { font-size: 0.85rem; color: var(--muted); font-weight: 600; margin: 1.75rem 0 0.5rem; letter-spacing: 0.04em; }
 
 .specs { list-style: none; padding: 0; margin: 1.5rem 0 0; }
 .spec { display: grid; grid-template-columns: 5.5rem 1fr; gap: 0 1rem; padding: 1.1rem 0; border-top: 1px solid var(--line); margin: 0; }

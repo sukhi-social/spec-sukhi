@@ -21,9 +21,9 @@ const T = {
   en: {
     site: 'sukhi specifications', lang: 'English', other: '日本語',
     intro: 'Specifications for what a server does on the wire, where no listed standard says it.',
-    howto: 'How to read', topics: 'Topics', allTopics: 'All specifications', draft: 'Draft',
-    id: 'Identifier', status: 'Status', authors: 'Authors', translators: 'Translators',
-    assisted: 'Assisted by', licence: 'Licence', skip: 'Skip to the text', version: 'Version',
+    howto: 'How to read', topics: 'Topics',
+    id: 'Identifier', authors: 'Authors', translators: 'Translators',
+    assisted: 'Assisted by', skip: 'Skip to the text',
     translation: (v, href) => `This is a translation. The normative text is the <a href="${href}">English text</a> (version ${v}).`,
     footer: 'The text is licensed under', source: 'Source on GitHub', notFound: 'This page does not exist.', home: 'Back to the list',
     specsOn: (t) => `Specifications on “${t}”`,
@@ -31,9 +31,9 @@ const T = {
   ja: {
     site: 'sukhi の仕様', lang: '日本語', other: 'English',
     intro: '標準にまだ書かれていない、サーバがネットの上でしていることを書いた仕様です。',
-    howto: '読み方', topics: '題材', allTopics: '仕様の一覧', draft: '草案',
-    id: '識別子', status: '状態', authors: '書いた人', translators: '訳した人',
-    assisted: '手伝ったAI', licence: 'ライセンス', skip: '本文へ', version: '版',
+    howto: '読み方', topics: '題材',
+    id: '識別子', authors: '書いた人', translators: '訳した人',
+    assisted: '手伝ったAI', skip: '本文へ',
     translation: (v, href) => `これは翻訳です。規範は<a href="${href}">英語の本文</a>(版 ${v})です。`,
     footer: '文章のライセンス:', source: 'GitHub のソース', notFound: 'このページは、ありません。', home: '一覧にもどる',
     specsOn: (t) => `「${t}」の仕様`,
@@ -189,9 +189,8 @@ function specRow(s, l) {
 
 function indexPage(l) {
   const t = T[l];
-  const body = `<h1>${esc(t.site)}</h1>
-<p class="lead">${esc(t.intro)}</p>
-<nav aria-label="${t.topics}" class="topics"><h2>${t.topics}</h2>${chips(allTopics, l)}</nav>
+  const body = `<h1 class="sr-only">${esc(t.site)}</h1>
+<nav aria-label="${t.topics}">${chips(allTopics, l)}</nav>
 <ol class="specs">
 ${sorted.map((s) => specRow(s, l)).join('\n')}
 </ol>`;
@@ -206,8 +205,7 @@ function topicPage(topic, l) {
   const t = T[l];
   const label = topicLabel(topic, l);
   const list = sorted.filter((s) => s.topics.includes(topic));
-  const body = `<p class="crumb"><a href="${url.index(l)}">← ${t.allTopics}</a></p>
-<h1>${esc(t.specsOn(label))}</h1>
+  const body = `<h1>${esc(label)}</h1>
 <ol class="specs">
 ${list.map((s) => specRow(s, l)).join('\n')}
 </ol>`;
@@ -223,13 +221,10 @@ function metaBox(s, l, v) {
   const d = v.data;
   const rows = [];
   rows.push(`<dt>${t.id}</dt><dd><code>${ORIGIN}${url.name(s).replace(/\/$/, '')}</code></dd>`);
-  if (v.status) rows.push(`<dt>${t.status}</dt><dd>${esc(v.status)}</dd>`);
   if (d.authors) rows.push(`<dt>${t.authors}</dt><dd>${esc(d.authors)}</dd>`);
   if (d.translators) rows.push(`<dt>${t.translators}</dt><dd>${esc(d.translators)}</dd>`);
   if (d['assisted-by']) rows.push(`<dt>${t.assisted}</dt><dd>${esc(d['assisted-by'])}</dd>`);
   if (s.topics.length) rows.push(`<dt>${t.topics}</dt><dd>${chips(s.topics, l)}</dd>`);
-  const lic = LICENCES[d.license];
-  if (lic) rows.push(`<dt>${t.licence}</dt><dd><a href="${lic[1]}">${lic[0]}</a></dd>`);
   return `<aside class="meta" aria-label="${t.id}"><dl>${rows.join('')}</dl></aside>`;
 }
 
@@ -238,8 +233,7 @@ function specPage(s, l, path) {
   const t = T[l];
   const note = l === 'ja'
     ? `<p class="notice" role="note">${t.translation(s.en.data.version ?? s.version, url.name(s))}</p>` : '';
-  const body = `<p class="crumb"><a href="${url.index(l)}">← ${t.allTopics}</a></p>
-<article class="doc">
+  const body = `<article class="doc">
 ${note}
 ${md.render(v.body.replace(/^- (?:Identifier|識別子): .*\n/m, ''), { lang: l }).replace('</h1>', `</h1>\n${metaBox(s, l, v)}`)}
 </article>`;
