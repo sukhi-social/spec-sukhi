@@ -32,8 +32,29 @@ This repository has no specification pages yet. They are moving here from
 - Topic names in URLs are English. Pages show them in the reader's language.
 - The index, and the declarations of what a server implements (FEP-844e, NodeInfo), come from the same source data.
 
+## Who wrote it
+
+The top of every specification file names the people behind it:
+
+```
+authors: <who wrote the English text>
+translators: <who wrote a translation; only in a translation file>
+assisted-by: <an AI assistant that helped, with its name and model>
+```
+
+- Writers keep the copyright of what they wrote. Anyone who wants to publish the text under other terms
+  (for example CC0, as in the FEP process) has to ask `authors` first, and `translators` for a translation.
+- Pages show these names, so a reader knows whom to ask.
+- `assisted-by` is there so that help from an AI assistant is not hidden. It does not replace `authors`.
+
+## Licence
+
+The text in this repository is licensed under
+[Creative Commons Attribution 4.0 International](LICENSE) (CC BY 4.0).
+A copy must credit the specification and its `authors` (and `translators`, for a translation).
+
 ## Not decided yet
 
 - Whether `/<version>` can be left out to mean the latest version.
 - A hash of the normative English text, printed next to the identifier as a check. It would never be part of the name.
-- The licence.
+- The licence for code (for example the checker). It will be chosen when code arrives here.
