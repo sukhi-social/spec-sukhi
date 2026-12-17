@@ -44,6 +44,11 @@ Because the letter has a reader, the author takes a little care that it reaches 
 where a word means MUST, SHOULD or MAY, or where a number or a condition is given, a plain statement of it sits beside the author's words,
 in terms any reader of the language knows. Nothing else has to change. Nothing here is a rule that rejects a text.
 
+A dialect is named in `language` with a private-use part, for example `language: ja-x-oita`. The first part (`ja`) is what the build and
+readers go by; the part after `x-` is a name the authors agree on (up to 8 letters), and means nothing to anyone else.
+A writer who is still learning the language of the text says nothing special: that the text may be asked about and corrected
+is understood from the start, and it is welcome.
+
 ### Original and translation
 
 The file with no language in its name is the original: `specs/sukhi-<number>-<title>.md`, with `language: ja` and `original: true`.

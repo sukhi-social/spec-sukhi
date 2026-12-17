@@ -93,8 +93,9 @@ function readDir(dir, older) {
     const version = Number(data.version);
     if (!Number.isInteger(version) || version < 1) throw new Error(`${file}: front matter version must be a whole number`);
     if (m[3] && Number(m[3]) !== version) throw new Error(`${file}: the file name says version ${m[3]}, the front matter says ${version}`);
-    const lang = data.language;
-    if (lang !== 'ja' && lang !== 'en') throw new Error(`${file}: front matter language must be ja or en (the site knows only these)`);
+    // a BCP 47 tag whose first part is ja or en; a dialect is private use, for example ja-x-oita
+    if (!/^(ja|en)(-[A-Za-z]{2})?(-x(-[A-Za-z0-9]{1,8})+)?$/i.test(data.language ?? '')) throw new Error(`${file}: front matter language must be ja or en, optionally with a private-use part for a dialect (ja-x-oita)`);
+    const lang = data.language.slice(0, 2).toLowerCase();
     if (m[4] ? m[4] !== lang : lang !== ORIG) throw new Error(`${file}: the file name and the front matter language do not agree (the original is the file with no language in its name)`);
     if (lang === ORIG) {
       if (data.original !== 'true') throw new Error(`${file}: the original must say "original: true"`);
@@ -198,12 +199,12 @@ function chips(topics, l) {
   return `<ul class="chips">${topics.map((t) => `<li><a href="${url.topic(l, t)}">${esc(topicLabel(t, l))}</a></li>`).join('')}</ul>`;
 }
 
-function shell({ lang, title, description, path, canonical, alternates = [], switchTo, body }) {
+function shell({ lang, htmlLang, title, description, path, canonical, alternates = [], switchTo, body }) {
   const t = T[lang];
   const alts = alternates.map((a) => `<link rel="alternate" hreflang="${a.lang}" href="${ORIGIN}${a.href}">`).join('\n');
   const sw = switchTo ? `<a class="switch" href="${switchTo}" hreflang="${lang === 'ja' ? 'en' : 'ja'}" lang="${lang === 'ja' ? 'en' : 'ja'}">${t.other}</a>` : '';
   return `<!doctype html>
-<html lang="${lang}">
+<html lang="${htmlLang ?? lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -322,7 +323,7 @@ ${md.render(r.body.replace(/^- (?:Identifier|識別子): .*\n/m, ''), { lang: l 
   if (v.en) alternates.push({ lang: 'en', href: url.name(s, v.version) });
   const other = l === 'en' ? url.readable('ja', s, v.version) : v.en ? url.name(s, v.version) : null;
   write(path, shell({
-    lang: l, title: `sukhi-${s.n}: ${r.title} · ${t.site}`, description: r.description, path,
+    lang: l, htmlLang: r.data.language, title: `sukhi-${s.n}: ${r.title} · ${t.site}`, description: r.description, path,
     // the identifier page is canonical for the translation (/en/…); a Japanese page with no translation is the identifier page's text
     canonical: path === url.name(s, v.version) || (l === 'ja' && v.en) ? path : url.name(s, v.version),
     alternates, switchTo: other, body,
