@@ -36,6 +36,14 @@ pnpm build      # writes dist/
 - `/sukhi-<number>/diff/<a>..<b>/`: what changed between two versions, with the changed words marked.
 - `/topics/<topic>/`, `/how-to-read/`, and the same under `/ja/`.
 
+### Who the words are for
+
+A specification is a letter to someone who has not met the author yet: a person who will build the thing.
+The original may be written in the author's own words, a dialect included, and in the words the author likes best.
+Because the letter has a reader, the author takes a little care that it reaches them. The care that is asked for is a bridge:
+where a word means MUST, SHOULD or MAY, or where a number or a condition is given, a plain statement of it sits beside the author's words,
+in terms any reader of the language knows. Nothing else has to change. Nothing here is a rule that rejects a text.
+
 ### Original and translation
 
 The file with no language in its name is the original: `specs/sukhi-<number>-<title>.md`, with `language: ja` and `original: true`.
