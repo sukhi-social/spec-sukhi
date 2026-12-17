@@ -31,7 +31,7 @@ pnpm build      # writes dist/
 
 - `/` and `/ja/`: the index, with the topics.
 - `/sukhi-<number>/`: a guide to one specification. What it is for, its versions with a short summary of each, and who implements it.
-- `/sukhi-<number>/<version>/`: the identifier page (the Japanese original). An older version says that a newer one exists.
+- `/sukhi-<number>/<version>/`: the identifier page (the English translation, or the Japanese original while there is none). An older version says that a newer one exists.
 - `/<lang>/sukhi-<number>-<title>/<version>/`: the readable URL.
 - `/sukhi-<number>/diff/<a>..<b>/`: what changed between two versions, with the changed words marked.
 - `/topics/<topic>/`, `/how-to-read/`, and the same under `/ja/`.

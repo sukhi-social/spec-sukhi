@@ -1,11 +1,12 @@
 // Builds spec.sukhi.social into dist/ from specs/*.md. No script runs in the pages.
 //
-// The original of a specification is Japanese. English is a translation.
+// The original of a specification is Japanese. English is a translation. The identifier page shows the
+// translation (the Japanese original, if there is none yet); the original is at /ja/….
 //
 //   /                                        index (English)     /ja/                 index (Japanese)
 //   /sukhi-<n>/                              guide to one spec   /ja/sukhi-<n>-<slug>/
-//   /sukhi-<n>/<version>/                    the identifier (the Japanese original of that version)
-//   /<lang>/sukhi-<n>-<slug>/<version>/      the readable URL    (/en/ is the translation)
+//   /sukhi-<n>/<version>/                    the identifier (the English translation of that version; the Japanese original if there is none)
+//   /<lang>/sukhi-<n>-<slug>/<version>/      the readable URL    (/ja/ is the original, /en/ the translation)
 //   /sukhi-<n>/diff/<a>..<b>/                what changed        /ja/sukhi-<n>-<slug>/diff/<a>..<b>/
 //   /topics/<topic>/  /how-to-read/          and the same under /ja/
 //
@@ -153,8 +154,8 @@ const url = {
   readable: (l, s, v = s.latest) => `/${l}/sukhi-${s.n}-${s.slug}/${v}/`,
   landing: (l, s) => `${home(l, s)}/`,
   diff: (l, s, a, b) => `${home(l, s)}/diff/${a}..${b}/`,
-  // where a reader of `lang` should land on a version of a spec: the translation if there is one, else the original
-  spec: (l, s, v = s.latest) => (l === 'en' && s.versions.get(v).en ? url.readable('en', s, v) : url.name(s, v)),
+  // where a reader of `lang` should land on a version of a spec: Japanese readers on the original, others on the identifier page
+  spec: (l, s, v = s.latest) => (l === 'ja' ? url.readable('ja', s, v) : url.name(s, v)),
   topic: (l, t) => `${prefix(l)}/topics/${t}/`,
   howto: (l) => `${prefix(l)}/how-to-read/`,
 };
@@ -312,18 +313,18 @@ function specPage(s, v, l, path) {
     const jaOnly = l === 'en' && !s.versions.get(s.latest).en;
     notices.push(`<p class="notice" role="note">${t.newer(v.version, s.latest, url.spec(l, s), url.diff(l, s, v.version, s.latest), jaOnly)}</p>`);
   }
-  if (l === 'en') notices.push(`<p class="notice" role="note">${t.translation(v.version, url.name(s, v.version))}</p>`);
+  if (l === 'en') notices.push(`<p class="notice" role="note">${t.translation(v.version, url.readable('ja', s, v.version))}</p>`);
   const body = `<article class="doc">
 ${notices.join('\n')}
 ${md.render(r.body.replace(/^- (?:Identifier|識別子): .*\n/m, ''), { lang: l }).replace('</h1>', `</h1>\n${metaBox(s, l, v)}`)}
 </article>`;
-  const alternates = [{ lang: 'ja', href: url.name(s, v.version) }];
-  if (v.en) alternates.push({ lang: 'en', href: url.readable('en', s, v.version) });
-  const other = l === 'en' ? url.name(s, v.version) : v.en ? url.readable('en', s, v.version) : null;
+  const alternates = [{ lang: 'ja', href: url.readable('ja', s, v.version) }];
+  if (v.en) alternates.push({ lang: 'en', href: url.name(s, v.version) });
+  const other = l === 'en' ? url.readable('ja', s, v.version) : v.en ? url.name(s, v.version) : null;
   write(path, shell({
     lang: l, title: `sukhi-${s.n}: ${r.title} · ${t.site}`, description: r.description, path,
-    // the readable Japanese page and the identifier page are one text; the identifier is canonical
-    canonical: l === 'ja' ? url.name(s, v.version) : path,
+    // the identifier page is canonical for the translation (/en/…); a Japanese page with no translation is the identifier page's text
+    canonical: path === url.name(s, v.version) || (l === 'ja' && v.en) ? path : url.name(s, v.version),
     alternates, switchTo: other, body,
   }));
 }
@@ -455,7 +456,7 @@ for (const s of sorted) {
   landingPage(s, 'en', `/en/sukhi-${s.n}-${s.slug}/`);
   landingPage(s, 'ja', url.landing('ja', s));
   for (const v of s.vs) {
-    specPage(s, v, 'ja', url.name(s, v.version));
+    specPage(s, v, v.en ? 'en' : 'ja', url.name(s, v.version));
     specPage(s, v, 'ja', url.readable('ja', s, v.version));
     if (v.en) specPage(s, v, 'en', url.readable('en', s, v.version));
   }
