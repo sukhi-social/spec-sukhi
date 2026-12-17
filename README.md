@@ -46,7 +46,7 @@ and every version after the first needs `changes:`, one or two sentences on what
 
 `data/implementations.json` lists servers and the versions they implement. Add a server by pull request.
 
-Topic names for each language are in `site/topics.json`. Where `dist/` is served from is not decided yet.
+Topic names for each language are in `site/topics.json`. `.github/workflows/pages.yml` publishes `dist/` to GitHub Pages when `main` changes, and builds (without publishing) for a pull request.
 
 ## Identifiers
 
@@ -98,5 +98,5 @@ A copy must credit the specification and its `authors` (and `translators`, for a
 - How a draft that changes under the same version number is shown (a date, and the hash below, are the candidates).
 - Whether `/<version>` can be left out to mean the latest version.
 - A hash of the normative English text, printed next to the identifier as a check. It would never be part of the name.
-- A 301 from an old title in a readable URL to the current one. A static host needs its own redirect file for that.
+- A redirect from an old title in a readable URL to the current one. GitHub Pages has no redirect file, so it would be a small page for each old title. Not built yet.
 - The licence for code (for example the checker). It will be chosen when code arrives here.
