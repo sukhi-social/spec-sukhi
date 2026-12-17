@@ -1,48 +1,63 @@
 // Builds spec.sukhi.social into dist/ from specs/*.md. No script runs in the pages.
 //
-//   /                                   index (English)        /ja/             index (Japanese)
-//   /sukhi-<n>/<version>/               the identifier         (English text; this is the name)
-//   /<lang>/sukhi-<n>-<slug>/<version>/ the readable URL
-//   /topics/<topic>/                    one topic              /ja/topics/<topic>/
-//   /how-to-read/                       terms, MUST/SHOULD/MAY /ja/how-to-read/
+//   /                                        index (English)     /ja/                 index (Japanese)
+//   /sukhi-<n>/                              guide to one spec   /ja/sukhi-<n>-<slug>/
+//   /sukhi-<n>/<version>/                    the identifier (the English text of that version)
+//   /<lang>/sukhi-<n>-<slug>/<version>/      the readable URL
+//   /sukhi-<n>/diff/<a>..<b>/                what changed        /ja/sukhi-<n>-<slug>/diff/<a>..<b>/
+//   /topics/<topic>/  /how-to-read/          and the same under /ja/
+//
+// Files: specs/sukhi-<n>-<slug>[.ja].md is the newest version of a specification.
+// An older version is kept in specs/older/sukhi-<n>-<slug>.v<version>[.ja].md.
+// Who implements what is in data/implementations.json.
 
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, cpSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, cpSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import MarkdownIt from 'markdown-it';
 import anchor from 'markdown-it-anchor';
+import { diffLines, diffWords } from 'diff';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'dist');
 const ORIGIN = 'https://spec.sukhi.social';
 const topicNames = JSON.parse(readFileSync(join(root, 'site/topics.json'), 'utf8'));
+const instances = JSON.parse(readFileSync(join(root, 'data/implementations.json'), 'utf8')).instances;
 
 const T = {
   en: {
-    site: 'sukhi specifications', lang: 'English', other: '日本語',
+    site: 'sukhi specifications', other: '日本語',
     intro: 'Specifications for what a server does on the wire, where no listed standard says it.',
     howto: 'How to read', topics: 'Topics',
     id: 'Identifier', authors: 'Authors', translators: 'Translators',
     assisted: 'Assisted by', skip: 'Skip to the text',
+    versions: 'Versions', implementedBy: 'Implemented by',
     translation: (v, href) => `This is a translation. The normative text is the <a href="${href}">English text</a> (version ${v}).`,
+    newer: (v, latest, href, diff) => `This is version ${v}. <a href="${href}">Version ${latest}</a> is newer. <a href="${diff}">What changed</a>`,
+    versionN: (v) => `Version ${v}`, read: (v) => `Read version ${v}`, firstVersion: 'The first version.',
+    diffFrom: (a) => `What changed since version ${a}`, diffTitle: (a, b) => `version ${a} → ${b}`,
+    implementers: 'Who implements it', nobody: 'No server has been listed yet.',
+    server: 'Server', version: 'Version', updated: 'Updated', older: 'older than the newest',
     footer: 'The text is licensed under', source: 'Source on GitHub', notFound: 'This page does not exist.', home: 'Back to the list',
-    specsOn: (t) => `Specifications on “${t}”`,
   },
   ja: {
-    site: 'sukhi の仕様', lang: '日本語', other: 'English',
+    site: 'sukhi の仕様', other: 'English',
     intro: '標準にまだ書かれていない、サーバがネットの上でしていることを書いた仕様です。',
     howto: '読み方', topics: '題材',
     id: '識別子', authors: '書いた人', translators: '訳した人',
     assisted: '手伝ったAI', skip: '本文へ',
+    versions: '版', implementedBy: '実装しているサーバ',
     translation: (v, href) => `これは翻訳です。規範は<a href="${href}">英語の本文</a>(版 ${v})です。`,
+    newer: (v, latest, href, diff) => `これは版 ${v} です。新しい<a href="${href}">版 ${latest}</a>があります。<a href="${diff}">変わったところ</a>`,
+    versionN: (v) => `版 ${v}`, read: (v) => `版 ${v} を読む`, firstVersion: '最初の版です。',
+    diffFrom: (a) => `版 ${a} から変わったところ`, diffTitle: (a, b) => `版 ${a} → ${b}`,
+    implementers: '実装しているサーバ', nobody: 'まだ、載っているサーバはありません。',
+    server: 'サーバ', version: '版', updated: '更新', older: '最新より古い版',
     footer: '文章のライセンス:', source: 'GitHub のソース', notFound: 'このページは、ありません。', home: '一覧にもどる',
-    specsOn: (t) => `「${t}」の仕様`,
   },
 };
 
-const LICENCES = {
-  'CC-BY-4.0': ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
-};
+const LICENCE_URL = 'https://creativecommons.org/licenses/by/4.0/';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -59,40 +74,75 @@ function parseFront(text) {
 }
 
 // ---- read the specification files ----------------------------------------
-const specs = new Map(); // n -> { n, slug, version, topics, en, ja }
+const specs = new Map(); // n -> { n, slug, versions: Map(version -> { version, en, ja }) }
 const specDir = join(root, 'specs');
-for (const file of readdirSync(specDir).sort()) {
-  const m = file.match(/^sukhi-(\d+)-([a-z0-9-]+?)(\.ja)?\.md$/);
-  if (!m) continue;
-  const n = Number(m[1]);
-  const lang = m[3] ? 'ja' : 'en';
-  const { data, body } = parseFront(readFileSync(join(specDir, file), 'utf8'));
-  if (data.id !== `sukhi-${n}`) throw new Error(`${file}: front matter id must be sukhi-${n}`);
-  const title = (body.match(/^# (.+)$/m)?.[1] ?? '').replace(/^sukhi-\d+:\s*/, '');
-  const status = body.match(/^- (?:Status|状態): ([^.。]+)/m)?.[1]?.trim() ?? '';
-  const para = body.match(/^## (?:In one paragraph|一言で)\s*\n+([\s\S]*?)(?:\n\s*\n|$)/m)?.[1] ?? '';
-  const description = para.replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
-  const s = specs.get(n) ?? { n, slug: m[2], version: Number(data.version ?? 1) };
-  s[lang] = { data, body, title, status, description, file };
-  specs.set(n, s);
+
+function readDir(dir, older) {
+  for (const file of readdirSync(dir).sort()) {
+    const m = file.match(/^sukhi-(\d+)-([a-z0-9-]+?)(?:\.v(\d+))?(\.ja)?\.md$/);
+    if (!m) continue;
+    if (older !== Boolean(m[3])) throw new Error(`${file}: a file in specs/older/ is named ….v<version>.md, and one in specs/ is not`);
+    const n = Number(m[1]);
+    const lang = m[4] ? 'ja' : 'en';
+    const { data, body } = parseFront(readFileSync(join(dir, file), 'utf8'));
+    if (data.id !== `sukhi-${n}`) throw new Error(`${file}: front matter id must be sukhi-${n}`);
+    const version = Number(data.version);
+    if (!Number.isInteger(version) || version < 1) throw new Error(`${file}: front matter version must be a whole number`);
+    if (m[3] && Number(m[3]) !== version) throw new Error(`${file}: the file name says version ${m[3]}, the front matter says ${version}`);
+    const title = (body.match(/^# (.+)$/m)?.[1] ?? '').replace(/^sukhi-\d+:\s*/, '');
+    const status = body.match(/^- (?:Status|状態): ([^.。]+)/m)?.[1]?.trim() ?? '';
+    const para = (body.match(/^## (?:In one paragraph|一言で)\s*\n+([\s\S]*?)(?:\n\s*\n|$)/m)?.[1] ?? '').trim();
+    const description = para.replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
+    const s = specs.get(n) ?? { n, slug: m[2], versions: new Map() };
+    if (s.slug !== m[2]) throw new Error(`${file}: sukhi-${n} has two titles in file names (${s.slug}, ${m[2]})`);
+    const v = s.versions.get(version) ?? { version };
+    v[lang] = { data, body, title, status, para, description };
+    s.versions.set(version, v);
+    specs.set(n, s);
+  }
 }
+readDir(specDir, false);
+if (existsSync(join(specDir, 'older'))) readDir(join(specDir, 'older'), true);
+
 for (const s of specs.values()) {
-  if (!s.en) throw new Error(`sukhi-${s.n}: no English file (the normative text)`);
-  s.topics = (s.en.data.topics ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+  s.vs = [...s.versions.values()].sort((a, b) => a.version - b.version);
+  s.latest = s.vs.at(-1).version;
+  for (const v of s.vs) {
+    if (!v.en) throw new Error(`sukhi-${s.n} version ${v.version}: no English file (the normative text)`);
+    if (v.version > s.vs[0].version && !v.en.data.changes) {
+      throw new Error(`sukhi-${s.n} version ${v.version}: front matter needs "changes:", a short summary of what changed`);
+    }
+  }
+  s.topics = (s.vs.at(-1).en.data.topics ?? '').split(',').map((t) => t.trim()).filter(Boolean);
 }
 const sorted = [...specs.values()].sort((a, b) => a.n - b.n);
 const allTopics = [...new Set(sorted.flatMap((s) => s.topics))].sort();
+const rec = (v, l) => v[l] ?? v.en;
+
+// who implements what: [{ host, versions: [..], updated }]
+function implementersOf(s) {
+  return instances.flatMap((i) => {
+    const w = i.implements?.[`sukhi-${s.n}`];
+    if (w === undefined) return [];
+    const versions = [].concat(w).sort((a, b) => a - b);
+    for (const v of versions) if (!s.versions.has(v)) throw new Error(`${i.host}: sukhi-${s.n} has no version ${v}`);
+    return [{ host: i.host, versions, updated: i.updated }];
+  });
+}
 
 // ---- URLs ------------------------------------------------------------------
 const prefix = (lang) => (lang === 'ja' ? '/ja' : '');
+const home = (l, s) => (l === 'ja' ? `/ja/sukhi-${s.n}-${s.slug}` : `/sukhi-${s.n}`);
 const url = {
   index: (l) => (l === 'ja' ? '/ja/' : '/'),
-  name: (s) => `/sukhi-${s.n}/${s.version}/`,
-  readable: (l, s) => `/${l}/sukhi-${s.n}-${s.slug}/${s.version}/`,
+  name: (s, v = s.latest) => `/sukhi-${s.n}/${v}/`,
+  readable: (l, s, v = s.latest) => `/${l}/sukhi-${s.n}-${s.slug}/${v}/`,
+  landing: (l, s) => `${home(l, s)}/`,
+  diff: (l, s, a, b) => `${home(l, s)}/diff/${a}..${b}/`,
+  // where a reader of `lang` should land on a version of a spec
+  spec: (l, s, v = s.latest) => (l === 'ja' && s.versions.get(v).ja ? url.readable('ja', s, v) : url.name(s, v)),
   topic: (l, t) => `${prefix(l)}/topics/${t}/`,
   howto: (l) => `${prefix(l)}/how-to-read/`,
-  // where a reader of `lang` should land on a spec
-  spec: (l, s) => (l === 'ja' && s.ja ? url.readable('ja', s) : url.name(s)),
 };
 const topicLabel = (t, l) => topicNames[t]?.[l] ?? t;
 
@@ -161,7 +211,7 @@ ${alts}
 ${body}
 </main>
 <footer class="foot">
-  <p>${t.footer} <a href="${LICENCES['CC-BY-4.0'][1]}">CC BY 4.0</a>. <a href="https://github.com/sukhi-social/spec-sukhi">${t.source}</a></p>
+  <p>${t.footer} <a href="${LICENCE_URL}">CC BY 4.0</a>. <a href="https://github.com/sukhi-social/spec-sukhi">${t.source}</a></p>
 </footer>
 </body>
 </html>
@@ -176,11 +226,11 @@ function write(path, html) {
 
 // ---- pages -----------------------------------------------------------------
 function specRow(s, l) {
-  const v = s[l] ?? s.en;
+  const v = rec(s.vs.at(-1), l);
   return `<li class="spec">
-  <a class="spec-id" href="${url.spec(l, s)}">sukhi-${s.n}</a>
+  <a class="spec-id" href="${url.landing(l, s)}">sukhi-${s.n}</a>
   <div>
-    <a class="spec-title" href="${url.spec(l, s)}">${esc(v.title)}</a>
+    <a class="spec-title" href="${url.landing(l, s)}">${esc(v.title)}</a>
     <p>${esc(v.description)}</p>
     <p class="row-meta">${v.status ? `<span class="badge">${esc(v.status)}</span>` : ''}${chips(s.topics, l)}</p>
   </div>
@@ -210,41 +260,153 @@ function topicPage(topic, l) {
 ${list.map((s) => specRow(s, l)).join('\n')}
 </ol>`;
   write(url.topic(l, topic), shell({
-    lang: l, title: `${t.specsOn(label)} · ${t.site}`, path: url.topic(l, topic),
+    lang: l, title: `${label} · ${t.site}`, path: url.topic(l, topic),
     alternates: [{ lang: 'en', href: url.topic('en', topic) }, { lang: 'ja', href: url.topic('ja', topic) }],
     switchTo: url.topic(l === 'ja' ? 'en' : 'ja', topic), body,
   }));
 }
 
+function versionLinks(s, l, current) {
+  return s.vs.map((x) => (x.version === current
+    ? `<strong aria-current="page">${x.version}</strong>`
+    : `<a href="${url.spec(l, s, x.version)}">${x.version}</a>`)).join(' · ');
+}
+
 function metaBox(s, l, v) {
   const t = T[l];
-  const d = v.data;
+  const r = rec(v, l);
+  const d = r.data;
   const rows = [];
-  rows.push(`<dt>${t.id}</dt><dd><code>${ORIGIN}${url.name(s).replace(/\/$/, '')}</code></dd>`);
+  rows.push(`<dt>${t.id}</dt><dd><code>${ORIGIN}${url.name(s, v.version).replace(/\/$/, '')}</code></dd>`);
+  if (s.vs.length > 1) rows.push(`<dt>${t.versions}</dt><dd>${versionLinks(s, l, v.version)}</dd>`);
   if (d.authors) rows.push(`<dt>${t.authors}</dt><dd>${esc(d.authors)}</dd>`);
   if (d.translators) rows.push(`<dt>${t.translators}</dt><dd>${esc(d.translators)}</dd>`);
   if (d['assisted-by']) rows.push(`<dt>${t.assisted}</dt><dd>${esc(d['assisted-by'])}</dd>`);
   if (s.topics.length) rows.push(`<dt>${t.topics}</dt><dd>${chips(s.topics, l)}</dd>`);
+  const impl = implementersOf(s).filter((i) => i.versions.includes(v.version));
+  if (impl.length) rows.push(`<dt>${t.implementedBy}</dt><dd><a href="${url.landing(l, s)}#implementers">${impl.map((i) => esc(i.host)).join(', ')}</a></dd>`);
   return `<aside class="meta" aria-label="${t.id}"><dl>${rows.join('')}</dl></aside>`;
 }
 
-function specPage(s, l, path) {
-  const v = s[l];
+function specPage(s, v, l, path) {
+  const r = v[l];
   const t = T[l];
-  const note = l === 'ja'
-    ? `<p class="notice" role="note">${t.translation(s.en.data.version ?? s.version, url.name(s))}</p>` : '';
+  const notices = [];
+  if (v.version < s.latest) {
+    notices.push(`<p class="notice" role="note">${t.newer(v.version, s.latest, url.spec(l, s), url.diff(l, s, v.version, s.latest))}</p>`);
+  }
+  if (l === 'ja') notices.push(`<p class="notice" role="note">${t.translation(v.version, url.name(s, v.version))}</p>`);
   const body = `<article class="doc">
-${note}
-${md.render(v.body.replace(/^- (?:Identifier|識別子): .*\n/m, ''), { lang: l }).replace('</h1>', `</h1>\n${metaBox(s, l, v)}`)}
+${notices.join('\n')}
+${md.render(r.body.replace(/^- (?:Identifier|識別子): .*\n/m, ''), { lang: l }).replace('</h1>', `</h1>\n${metaBox(s, l, v)}`)}
 </article>`;
-  const alternates = [{ lang: 'en', href: url.name(s) }];
-  if (s.ja) alternates.push({ lang: 'ja', href: url.readable('ja', s) });
-  const other = l === 'ja' ? url.name(s) : s.ja ? url.readable('ja', s) : null;
+  const alternates = [{ lang: 'en', href: url.name(s, v.version) }];
+  if (v.ja) alternates.push({ lang: 'ja', href: url.readable('ja', s, v.version) });
+  const other = l === 'ja' ? url.name(s, v.version) : v.ja ? url.readable('ja', s, v.version) : null;
   write(path, shell({
-    lang: l, title: `sukhi-${s.n}: ${v.title} · ${t.site}`, description: v.description, path,
+    lang: l, title: `sukhi-${s.n}: ${r.title} · ${t.site}`, description: r.description, path,
     // the English readable page and the identifier page are one text; the identifier is canonical
-    canonical: l === 'en' ? url.name(s) : path,
+    canonical: l === 'en' ? url.name(s, v.version) : path,
     alternates, switchTo: other, body,
+  }));
+}
+
+function landingPage(s, l, path) {
+  const t = T[l];
+  const latest = s.vs.at(-1);
+  const r = rec(latest, l);
+  const first = s.vs[0].version;
+  const versions = [...s.vs].reverse().map((v) => {
+    const x = rec(v, l);
+    const prev = s.vs[s.vs.indexOf(v) - 1];
+    const what = v.version === first ? t.firstVersion : esc(x.data.changes ?? v.en.data.changes);
+    return `<li>
+  <p class="ver-head"><strong>${t.versionN(v.version)}</strong>${x.status ? ` <span class="badge">${esc(x.status)}</span>` : ''}</p>
+  <p>${what}</p>
+  <p class="links"><a href="${url.spec(l, s, v.version)}">${t.read(v.version)}</a>${prev ? ` · <a href="${url.diff(l, s, prev.version, v.version)}">${t.diffFrom(prev.version)}</a>` : ''}</p>
+</li>`;
+  }).join('\n');
+  const impl = implementersOf(s);
+  const table = impl.length
+    ? `<div class="table-wrap"><table>
+<thead><tr><th>${t.server}</th><th>${t.version}</th><th>${t.updated}</th></tr></thead>
+<tbody>
+${impl.map((i) => `<tr><td><a href="https://${esc(i.host)}">${esc(i.host)}</a></td><td>${i.versions.join(', ')}${i.versions.includes(s.latest) ? '' : ` <span class="badge muted">${t.older}</span>`}</td><td>${esc(i.updated ?? '')}</td></tr>`).join('\n')}
+</tbody></table></div>`
+    : `<p>${t.nobody}</p>`;
+  const body = `<h1>sukhi-${s.n}: ${esc(r.title)}</h1>
+${chips(s.topics, l)}
+<p class="purpose">${md.renderInline(r.para, { lang: l })}</p>
+<p><a class="button" href="${url.spec(l, s)}">${t.read(s.latest)}</a></p>
+<h2>${t.versions}</h2>
+<ol class="versions">
+${versions}
+</ol>
+<h2 id="implementers">${t.implementers}</h2>
+${table}`;
+  const alternates = [{ lang: 'en', href: url.landing('en', s) }, ...(latest.ja ? [{ lang: 'ja', href: url.landing('ja', s) }] : [])];
+  write(path, shell({
+    lang: l, title: `sukhi-${s.n}: ${r.title} · ${t.site}`, description: r.description, path,
+    canonical: l === 'en' ? url.landing('en', s) : path,
+    alternates, switchTo: l === 'ja' ? url.landing('en', s) : latest.ja ? url.landing('ja', s) : null, body,
+  }));
+}
+
+function diffPage(s, a, b, l) {
+  const t = T[l];
+  const va = s.versions.get(a);
+  const vb = s.versions.get(b);
+  // the text of the language, if both versions have it; otherwise the English text
+  const lang = va[l] && vb[l] ? l : 'en';
+  // rows: { mark, html }. A removed line that is answered by an added line of the same place
+  // gets its changed words marked (<del>, <ins>), so a small change in a paragraph can be found.
+  const rows = [];
+  const lines = (part) => part.value.replace(/\n$/, '').split('\n');
+  const parts = diffLines(va[lang].body, vb[lang].body);
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    const next = parts[i + 1];
+    if (part.removed && next?.added && lines(part).length === lines(next).length) {
+      const gone = lines(part);
+      const came = lines(next);
+      const dels = [];
+      const adds = [];
+      gone.forEach((g, k) => {
+        const words = diffWords(g, came[k]);
+        dels.push({ mark: '−', html: words.filter((w) => !w.added).map((w) => (w.removed ? `<del>${esc(w.value)}</del>` : esc(w.value))).join('') });
+        adds.push({ mark: '+', html: words.filter((w) => !w.removed).map((w) => (w.added ? `<ins>${esc(w.value)}</ins>` : esc(w.value))).join('') });
+      });
+      rows.push(...dels, ...adds);
+      i++;
+      continue;
+    }
+    const mark = part.added ? '+' : part.removed ? '−' : ' ';
+    for (const line of lines(part)) rows.push({ mark, html: esc(line) });
+  }
+  // keep two lines around each change; fold the rest
+  const keep = rows.map((r, i) => r.mark !== ' ' || rows.slice(Math.max(0, i - 2), i + 3).some((x) => x.mark !== ' '));
+  let html = '';
+  let folded = false;
+  rows.forEach((r, i) => {
+    if (!keep[i]) {
+      if (!folded) html += '<span class="gap" aria-hidden="true">⋯</span>';
+      folded = true;
+      return;
+    }
+    folded = false;
+    const cls = r.mark === '+' ? 'add' : r.mark === '−' ? 'del' : 'ctx';
+    html += `<span class="l ${cls}"><span class="mark" aria-hidden="true">${r.mark}</span>${r.html}</span>`;
+  });
+  const summary = rec(vb, l).data.changes ?? vb.en.data.changes;
+  const body = `<h1><a href="${url.landing(l, s)}">sukhi-${s.n}</a>: ${esc(t.diffTitle(a, b))}</h1>
+${a + 1 === b && summary ? `<p>${esc(summary)}</p>` : ''}
+<pre class="diff"><code>${html}</code></pre>`;
+  const path = url.diff(l, s, a, b);
+  write(path, shell({
+    lang: l, title: `sukhi-${s.n}: ${t.diffTitle(a, b)} · ${t.site}`, path,
+    canonical: l === 'en' ? url.diff('en', s, a, b) : path,
+    alternates: [{ lang: 'en', href: url.diff('en', s, a, b) }, { lang: 'ja', href: url.diff('ja', s, a, b) }],
+    switchTo: url.diff(l === 'ja' ? 'en' : 'ja', s, a, b), body,
   }));
 }
 
@@ -271,9 +433,19 @@ for (const l of ['en', 'ja']) {
   for (const topic of allTopics) topicPage(topic, l);
 }
 for (const s of sorted) {
-  specPage(s, 'en', url.name(s));
-  specPage(s, 'en', url.readable('en', s));
-  if (s.ja) specPage(s, 'ja', url.readable('ja', s));
+  landingPage(s, 'en', url.landing('en', s));
+  landingPage(s, 'en', `/en/sukhi-${s.n}-${s.slug}/`);
+  if (s.vs.at(-1).ja) landingPage(s, 'ja', url.landing('ja', s));
+  for (const v of s.vs) {
+    specPage(s, v, 'en', url.name(s, v.version));
+    specPage(s, v, 'en', url.readable('en', s, v.version));
+    if (v.ja) specPage(s, v, 'ja', url.readable('ja', s, v.version));
+  }
+  for (const a of s.vs) {
+    for (const b of s.vs) {
+      if (a.version < b.version) for (const l of ['en', 'ja']) diffPage(s, a.version, b.version, l);
+    }
+  }
 }
 write('404.html', shell({
   lang: 'en', title: `404 · ${T.en.site}`, path: '/404.html',
@@ -282,4 +454,4 @@ write('404.html', shell({
 
 const missing = allTopics.filter((t) => !topicNames[t]);
 if (missing.length) console.warn(`topics without a name in site/topics.json: ${missing.join(', ')}`);
-console.log(`built ${sorted.length} specifications, ${allTopics.length} topics -> dist/`);
+console.log(`built ${sorted.length} specifications (${sorted.reduce((n, s) => n + s.vs.length, 0)} versions), ${allTopics.length} topics -> dist/`);

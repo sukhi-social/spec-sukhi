@@ -1,0 +1,9 @@
+{
+  "instances": [
+    {
+      "host": "sukhi.social",
+      "implements": { "sukhi-1": 1, "sukhi-2": 1, "sukhi-3": 1, "sukhi-4": 1 },
+      "updated": "2026-12-17"
+    }
+  ]
+}
