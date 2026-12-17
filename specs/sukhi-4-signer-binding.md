@@ -1,46 +1,48 @@
 ---
 id: sukhi-4
 version: 1
+language: ja
+original: true
 topics: signatures, security
 authors: nyanrus
 assisted-by: Claude Sonnet 5.5
 license: CC-BY-4.0
 ---
-# sukhi-4: Binding the signer to the claimed actor
+# sukhi-4: 署名した者と、名乗った者の結び付け
 
-- Status: Draft. Implemented in `web/inbox_controller.ex:51-97` and `ap/instructions` (`trusted_inline_origin?/2`).
-- Identifier: `https://spec.sukhi.social/sukhi-4/1`
-- Builds on: ActivityPub inbox delivery, RFC 9421, draft-cavage-12.
-- Terms, and what MUST / SHOULD / MAY mean: [How to read the specifications](how-to-read.md). Japanese: [how-to-read.ja.md](how-to-read.ja.md).
+- 状態: 草案。`web/inbox_controller.ex:51-97` と `ap/instructions`(`trusted_inline_origin?/2`)に実装済み。
+- 識別子: `https://spec.sukhi.social/sukhi-4/1`
+- 土台にする仕様: ActivityPub の受信箱への配送、RFC 9421、draft-cavage-12
+- 用語と「必須・推奨・任意」の意味: [how-to-read.md](how-to-read.md)
 
-## In one paragraph
+## 一言で
 
-A correct signature does **not** prove that the activity was sent by someone allowed to send it. Besides checking the signature, a receiver must check that **the signer is tied to the actor named inside the activity**.
+署名が正しいことは、「その activity を送ってよい人が送った」ことの**証明にはなりません**。署名を調べるだけでなく、**署名した者が、activity の中で名乗っている actor と結び付いている**ことまで確かめる、という仕様です。
 
-## The problem
+## 何が困るのか
 
-In logic terms:
+論理で書くと、こうです。
 
-- P: "this signature is valid for some key."
-- Q: "this activity was sent by the actor written inside it."
+- P: 「この署名は、ある鍵で作られたものとして正しい」
+- Q: 「この activity は、中に書かれた actor が送ったものだ」
 
-Checking a signature establishes P. P does not imply Q. A malicious server X can sign an activity correctly with its own key and write `actor: <a user on another server Y>` inside it. The signature stays valid. X now speaks as Y's user.
+署名の検証が確かめるのは P だけです。P ならば Q、とは限りません。たとえば、悪意のあるサーバ X が、自分の鍵で正しく署名した activity の中に、`actor: 他のサーバ Y のユーザー` と書いても、署名は正しいままです。Y のユーザーを装えてしまいます。
 
-The same holds for data embedded in the activity (an inline object). X can embed content that pretends to come from Y.
+同じことが、activity の中に埋め込まれた投稿(インラインのオブジェクト)にも言えます。X が、Y の投稿のふりをした内容を埋め込めます。
 
-So the receiver adds a third condition, R: "the signer and the named actor have the same owner." From P and R together, Q may be trusted.
+そこで、P に加えて、「署名した者」と「名乗っている actor」が同じ持ち主だ、という条件 R を確かめます。P かつ R ならば、Q を信じてよい、という形にします。
 
-## Rules
+## 規則
 
-1. The receiver MUST verify the signature **before** it parses the body.
-2. A signature that is wrong or missing MUST be answered with 401, and the activity MUST NOT run.
-3. After verification the receiver MUST know who signed: the `keyId` and the owner of that key.
-4. When the host of the claimed `actor` differs from the host of the signer, the receiver MUST NOT trust data embedded in the activity. It MUST fetch that data from its owner's server, or ignore it.
-5. The URL used to check the signature SHOULD be built from the configured public domain. It SHOULD NOT come from the request's `Host` header, because proxies rewrite that header.
-6. An activity from a blocked domain MAY be answered with 202 and dropped without work, so the sender cannot tell it is being filtered.
-7. When a FEP-8b32 proof is present and can be checked, a failed check MUST be answered with 401. The receiver MUST NOT fall back to the HTTP signature. When the proof is absent, or uses only a cryptosuite the receiver does not support, it falls back to the HTTP signature that already passed. The `controller` of the proof's key MUST equal the activity's `actor`.
+1. 本文を読む(解析する)**前**に、署名を検証する(**必須**)。
+2. 署名が間違っている、または付いていないときは、401 を返し、その activity を実行しない(**必須**)。
+3. 検証のあと、署名した者を特定できている(`keyId` と、その鍵の持ち主)ようにする(**必須**)。
+4. 名乗っている `actor` のホストが、署名した者のホストと違うときは、activity に埋め込まれたデータを信用しない(**必須**)。そのデータは、持ち主の元から取り直すか、無視する。
+5. 署名を検証するときの URL は、設定した公開ドメインから作るのが**推奨**。リクエストの `Host` ヘッダは使わない。中継のプログラムが書き換えるため。
+6. ブロック中のドメインからの activity は、202 を返して、何も処理せずに捨ててよい(**任意**)。送り手に「ブロックされている」と気づかせないため。
+7. FEP-8b32 の証明(`proof`)があり、検証できるときは、検証に失敗したら 401 を返す(**必須**)。HTTP 署名にもどって通してはいけない。証明がない、または未対応の暗号方式だけのときは、すでに通った HTTP 署名にもどる。証明の鍵の `controller` は、activity の `actor` と同じでなければならない(**必須**)。
 
-## Reason
+## 理由
 
-- Rules 3 and 4 establish R. A June 2026 audit found that only P was being checked, and the gap was closed (`FEDERATION.md` §3).
-- Rule 7 removes the route by which a proof that can be checked and fails is quietly ignored.
+- 規則 3 と 4 は、R を確かめるためのものです。2026 年 6 月の点検で、署名だけを確かめて R を確かめていない穴が見つかり、塞ぎました(`FEDERATION.md` §3)。
+- 規則 7 は、「確かめられる証明が間違っていたのに、見なかったことにする」道をなくすためのものです。

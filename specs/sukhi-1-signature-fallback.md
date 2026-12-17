@@ -1,68 +1,76 @@
 ---
 id: sukhi-1
 version: 1
+language: ja
+original: true
 topics: signatures, delivery
 authors: nyanrus
 assisted-by: Claude Sonnet 5.5
 license: CC-BY-4.0
 ---
-# sukhi-1: Signature scheme fallback
+# sukhi-1: 署名方式のやりなおし
 
-- Status: Draft. Implemented in `delivery/lib/sukhi_delivery/delivery/sig_spec.ex` and `worker.ex`.
-- Identifier: `https://spec.sukhi.social/sukhi-1/1`
-- Builds on: RFC 9421 (HTTP Message Signatures), draft-cavage-http-signatures-12.
-- Terms, and what MUST / SHOULD / MAY mean: [How to read the specifications](how-to-read.md). Japanese: [how-to-read.ja.md](how-to-read.ja.md).
+- 状態: 草案。`delivery/lib/sukhi_delivery/delivery/sig_spec.ex` と `worker.ex` に実装済み。
+- 識別子: `https://spec.sukhi.social/sukhi-1/1`
+- 土台にする仕様: RFC 9421(HTTP Message Signatures)、draft-cavage-http-signatures-12
+- 用語と「必須・推奨・任意」の意味: [how-to-read.md](how-to-read.md)
 
-## In one paragraph
+## 一言で
 
-When a server sends an activity to another server, it signs the HTTP request. There are two ways to write that signature, and the sender cannot know which one the receiver accepts until it tries. So the sender tries one, and **only if the receiver answers 400 or 401** it tries the other, once. It then remembers which one worked for that receiver.
+この仕様は、ダブルノッキング(double knocking)と呼ばれている方法を、明文化したものです。
 
-## The problem
+サーバに activity を送るとき、HTTP の署名を付けます。署名の書き方には二種類あり、相手がどちらを受けるかは、送ってみるまで分かりません。そこで、まず片方で送り、**400 か 401 が返ったときだけ**もう片方で一度だけやりなおします。うまくいった方式は、その相手について覚えておきます。
 
-Call the two schemes A (RFC 9421) and B (cavage, the older one). A receiver accepts only A, only B, or both.
+## 何が困るのか
 
-- Always sending A fails for B-only receivers.
-- Always sending both doubles the traffic to every receiver.
-- Neither specification tells a sender how to find out which one a receiver accepts.
+二つの方式を、**RFC 9421 形式**(新しい標準。`Signature-Input` ヘッダが目印)と、**cavage 形式**(古い書き方)と呼びます。相手は、RFC 9421 形式だけ受ける、cavage 形式だけ受ける、両方受ける、のどれかです。
 
-So a "try, and change if refused" procedure has to be written down.
+- いつも RFC 9421 形式だけで送ると、「cavage 形式だけ」の相手には届きません。
+- いつも両方の形式で送ると、すべての相手への通信量が二倍になります。
+- どちらの仕様にも、「相手がどちらを受けるか」を知る方法は書かれていません。
 
-## Sender rules
+だから、「やってみて、拒否されたら変える」という手順を決めておく必要があります。
 
-1. For a receiver the sender knows nothing about, the sender SHOULD sign with A first. Starting with B is also fine, because rule 2 makes delivery work either way.
-2. If the receiver's inbox answers **400 or 401**, the sender MUST send the same activity once more, signed with the other scheme.
-   - Reason: without this rule, a sender and a receiver with no scheme in common can never talk.
-3. For any other status (403, 404, 410, 429, 5xx, and so on) the sender SHOULD NOT resend.
-   - Reason: these statuses do not mean "wrong scheme". A resend would not fix the problem and would only add traffic.
-4. When the second request is accepted, the sender SHOULD remember the accepted scheme for that receiver. The memory MAY expire after 7 days. When it expires, start again at rule 1.
-5. When both requests are refused, the sender SHOULD NOT remember anything.
-   - Reason: if the cause were the scheme, one of the two would have passed. Both failing points to a key, a clock difference, or a block.
-6. While a memory exists, the sender SHOULD send one request per delivery.
+## 送る側の規則
 
-### What this guarantees
+1. 初めての相手には、RFC 9421 形式で送るのが**推奨**。どちらから始めてもよいが、規則 2 があるから、通信は成り立つ。
+   - 理由: RFC 9421 は新しい標準で、この形式で送るサーバが増えるほど、広がる。標準のほうが、あとから項目を足しやすく、将来も意味がはっきりしている、と書いた人は考えている。
+   - もう一つの理由: cavage 形式を先に送ると、相手が RFC 9421 形式に対応しても、いつも cavage 形式で成功するので、ずっと cavage 形式に留まる。RFC 9421 形式を先に送れば、対応した相手へ、自動で移れる。
+2. 相手の受信箱が **400 か 401** を返したら、同じ activity を、もう一方の方式で**一度だけ**送りなおすことが**必須**。
+   - 理由: これがないと、送り手と受け手に共通の方式がないとき、永久に通信できない。
+3. それ以外の状態(403、404、410、429、5xx など)では、やりなおさないのが**推奨**。
+   - 理由: これらは「方式が違う」という意味ではない。やりなおしても直らず、通信量が増えるだけ。
+4. 二回目で受け入れられたら、その方式をその相手について覚えておくのが**推奨**。覚えておく期間は 7 日にしてよい(**任意**)。期限が切れたら、規則 1 に戻る。
+   - 理由: 短くするのは、cavage 形式だけだった相手が RFC 9421 形式に対応したとき、すぐ気づくため。長くするのは、cavage 形式だけの相手に払わせる余計な一回が、週に一度くらいで済むため。
+5. 二回とも拒否されたら、何も覚えないのが**推奨**。
+   - 理由: 方式の問題なら、片方は通るはず。両方だめなら、原因は鍵、時計のずれ、ブロックのどれかで、方式ではない。
+6. 覚えている間は、覚えた方式で送るのが**推奨**。400 か 401 が返らないかぎり、一回の配送で送るのは一回だけになる。覚えた方式が拒否されたら、規則 2 のとおりに、もう一方で一度だけ送りなおす。
 
-Let S be the set of schemes the receiver accepts. If S contains A or B, delivery succeeds within 2 requests. After the sender has remembered, it succeeds in 1 request every time. If S is empty, both requests are refused, and by rule 5 nothing is remembered.
+### 条件をまとめると
 
-## What the signature covers
+相手が受ける方式の集合を S とします。RFC 9421 形式と cavage 形式のどちらかが S に入っているなら、この手順は 2 回以内に届きます。覚えたあとは、毎回 1 回で届きます。S が空なら、2 回とも拒否されるので、規則 5 により何も覚えません。
 
-- A (RFC 9421): `@method @target-uri @authority host date content-digest`
-- B (cavage): `(request-target) host date digest content-type`
-- For a request with a body, the digest of that scheme MUST be inside the signed set. Being present in the request is not enough.
-  - Reason: if the digest is not signed, someone can replace the body and the signature stays valid.
+## 署名に含める項目
 
-## Receiver rules
+- RFC 9421 形式: `@method @target-uri @authority host date content-digest`
+- cavage 形式: `(request-target) host date digest content-type`
+- 本文のあるリクエストでは、その方式のダイジェストの項目を**署名に含める**ことが**必須**。「ヘッダがある」だけでは足りない。
+  - 理由: ダイジェストが署名の対象でなければ、本文を別のものに差し替えても署名は正しいままになる。
 
-1. A request with a `Signature-Input` header MUST be checked as A. Any other signed request MUST be checked as B.
-2. A request with a body MUST be refused when its digest is not in the signed set.
-3. The accepted clock difference SHOULD be at least 300 seconds. sukhi uses 3600.
-4. A refused signature MUST be answered with 400 or 401.
-   - Reason: the sender decides whether to retry (sender rule 2) from this status. Any other status stops the fallback.
+## 受ける側の規則
 
-## When fetching an actor
+1. `Signature-Input` ヘッダがあれば RFC 9421 形式として、なければ cavage 形式として検証する(**必須**)。
+2. 本文のあるリクエストで、ダイジェストが署名の対象に入っていなければ拒否する(**必須**)。
+3. 時計のずれの許容は、300 秒以上にするのが**推奨**。sukhi は 3600 秒。(この二つの数の理由は、まだ書かれていません。)
+4. 署名を拒否するときは、400 か 401 を返す(**必須**)。
+   - 理由: 送り手が「送る側の規則 2 のやりなおし」をするかどうかを、この状態で判断するから。他の状態を返すと、送り手はやりなおせない。
 
-A signed GET that fetches an actor (authorized fetch) MAY always use B. sukhi does. Every receiver seen so far accepts it. Revisit this when that stops being true.
+## 相手の actor を取得するとき
 
-## Open points
+署名付きの GET(actor の取得)は、いつも cavage 形式で送ってよい(**任意**)。sukhi はそうしている。いま確認できた相手はすべて cavage 形式を受けるため。その状態が変わったら見直す。
 
-- RFC 9421 has `Accept-Signature`, a way for a receiver to announce what it accepts. No ActivityPub server is known to send it, so this specification does not depend on it.
-- The 7-day figure comes from sukhi's settings. It has not been tuned against measurements.
+## 未解決のこと
+
+- RFC 9421 には、受け取れる方式を知らせる `Accept-Signature` がある。ActivityPub のサーバで送るものは確認できていないので、この仕様は頼っていない。
+- 7 日という値は、コードの設定から取ったもので、実測に基づいてはいない。
+- 時計のずれの「300 秒以上」と、sukhi の 3600 秒には、書かれた理由がない。

@@ -1,29 +1,31 @@
 ---
+language: ja
+original: true
 license: CC-BY-4.0
 ---
-# How to read the specifications
+# 仕様の読み方
 
-The specifications are written for readers who know basic logic ("if A then B", "not B, so not A") and nothing about ActivityPub. Terms are defined here, once. A Japanese edition is [how-to-read.ja.md](how-to-read.ja.md).
+ActivityPub や HTTP の知識がなくても読めるように書いています。前提にしているのは、「もし A ならば B」「B でないなら A でない」といった基本的な論理が分かることだけです。これが原本です。英語版([how-to-read.en.md](how-to-read.en.md))は訳で、食い違いがあれば、この日本語に合わせます。
 
-## Terms
+## 先に知っておく言葉
 
-| Term | Meaning here |
+| 言葉 | ここでの意味 |
 | --- | --- |
-| server | One operator's installation that exchanges posts over ActivityPub. sukhi is one. |
-| actor | The "who": something like a user account, named by a URL. |
-| activity | The "did what": one message, such as "post this" or "follow that". |
-| inbox | The URL where a server receives activities. |
-| signature | A mark that proves the sender holds a certain key. Only the key's holder can make it. |
-| digest | A short value computed from the body. If one character of the body changes, the digest changes. |
+| サーバ | ActivityPub で投稿をやりとりする、一つ一つの運営単位。sukhi もその一つ。 |
+| actor(アクター) | 「だれが」にあたるもの。ユーザーの口座のようなもの。URL で名前が付く。 |
+| activity(アクティビティ) | 「何をした」にあたる一通のメッセージ。投稿する、フォローする、など。 |
+| inbox(受信箱) | サーバが activity を受け取る窓口の URL。 |
+| 署名 | 送り主が「この鍵を持つ者が送った」と証明するための印。鍵の持ち主だけが作れる。 |
+| ダイジェスト | 本文から計算した短い値。本文が一文字でも変わると別の値になる。 |
 
-## MUST, SHOULD, MAY
+## 必須・推奨・任意
 
-The words follow RFC 2119 and are used to say how firmly a rule binds.
+仕様の文では、守る強さを三つの語で書き分けます(RFC 2119 に従う用法です)。
 
-| Word | Meaning | If you skip it |
+| 語 | 意味 | 守らないと |
 | --- | --- | --- |
-| MUST | Follow it. | Others cannot talk to you, data is lost, or safety is lost. |
-| SHOULD | Follow it unless you have a specific reason. | It still works, but others bear a cost or efficiency drops. |
-| MAY | Your choice. | Nothing happens. It is only what sukhi does. |
+| 必須(MUST) | 守らなければならない | 他のサーバと通信できない、データを失う、安全でなくなる |
+| 推奨(SHOULD) | 特別な理由がなければ守る | 動くが、他のサーバに迷惑がかかる、または効率が落ちる |
+| 任意(MAY) | 好きにしてよい | 何も起きない(sukhi がそうしている、というだけ) |
 
-MUST is used only where an implementation that copies the rules would otherwise fail to communicate, lose data, or become unsafe.
+「必須」は、真似をした実装が通信できなくなる場合に限って使っています。

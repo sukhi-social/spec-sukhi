@@ -1,56 +1,58 @@
 ---
 id: sukhi-2
 version: 1
+language: ja
+original: true
 topics: followers
 authors: nyanrus
 assisted-by: Claude Sonnet 5.5
 license: CC-BY-4.0
 ---
-# sukhi-2: Safe reconciliation of followers collections
+# sukhi-2: フォロワー一覧の安全な突き合わせ
 
-- Status: Draft. Implemented in `delivery/lib/sukhi_delivery/delivery/followers_sync.ex`.
-- Identifier: `https://spec.sukhi.social/sukhi-2/1`
-- Builds on: FEP-8fcf (followers collection synchronization).
-- Terms, and what MUST / SHOULD / MAY mean: [How to read the specifications](how-to-read.md). Japanese: [how-to-read.ja.md](how-to-read.ja.md).
+- 状態: 草案。`delivery/lib/sukhi_delivery/delivery/followers_sync.ex` に実装済み。
+- 識別子: `https://spec.sukhi.social/sukhi-2/1`
+- 土台にする仕様: FEP-8fcf(フォロワー一覧の同期)
+- 用語と「必須・推奨・任意」の意味: [how-to-read.md](how-to-read.md)
 
-## In one paragraph
+## 一言で
 
-Servers keep records of who follows whom, and FEP-8fcf lets them compare records and repair differences. This specification adds one rule to the repair: **when the list you fetched is empty, or only partly visible, delete nothing.**
+他のサーバのユーザーを、こちらのユーザーがフォローしているかどうかの記録を、突き合わせて直す仕組みがあります。その直し方で、**一覧が空のとき、または一部しか見えないときは、何も消さない**、と決めた仕様です。
 
-## The problem
+## 何が困るのか
 
-Under FEP-8fcf the sender attaches a digest (a short value) computed from its list of followers. The receiver computes the same value from its own records and compares. If the values differ, one of the two records is out of date.
+FEP-8fcf では、送り手が「フォロワーの一覧から計算した短い値(ダイジェスト)」を添えて配送します。受け手は、自分の記録から同じ値を計算して比べます。値が違えば、「どちらかの記録がずれている」と分かります。
 
-That much is specified. What is not specified is **how to repair the difference**.
+ここまでは決まっています。決まっていないのは、**ずれが見つかったとき、どう直すか**です。
 
-- The receiver fetches the list and gets an empty one. Is the list really empty, or did the fetch fail? It cannot tell.
-- The list is split into pages and only the first page was read. For a follow relation not on that page, is it "absent" or "not read yet"?
+- 一覧を取りに行ったら、空だった。→ 本当に誰もいないのか、取得に失敗しただけなのか、区別できない。
+- 一覧がページに分かれていて、最初の一ページしか読めなかった。→ 残りのページのフォロー関係は、「一覧にない」のか「まだ読んでいない」のか分からない。
 
-If the receiver then deletes "whatever is not in the list", it deletes relations it should have kept.
+この状態で「一覧にないものを消す」と、本当は残すべき関係を消してしまいます。
 
-## Terms
+## 用語
 
-**Local relation**: a follow relation whose follower is on this server. It has no archive, and the other server cannot be asked for it again. Once deleted, it is gone.
+**ローカルの関係**: フォローする側がこのサーバにいる関係。控えもなく、相手のサーバから取り直すこともできない。消すと、元に戻せない。
 
-## Rules
+## 規則
 
-1. When the fetched collection is **empty**, the receiver MUST NOT remove any relation.
-2. When the collection is split into pages and was not read in full (it is **not inline**), the receiver MUST NOT remove any relation.
-3. A delivery whose actor is on the receiver's own server MUST be skipped. A delivery that came back to the server's own shared inbox must not change local relations.
-4. Only when the digest differs and the collection was read **completely**, the receiver MAY remove relations that are absent from it. It MAY run this work apart from the request that carried the header, so the inbox can answer first.
-5. A stale relation that stays is accepted. It disappears when the other side sends `Undo(Follow)`.
+1. 取得した一覧が**空**なら、何も消さない(**必須**)。
+2. 一覧がページに分かれ、全部は読めていない(**一部しか見えない**)なら、何も消さない(**必須**)。
+3. 配送元の actor が自分のサーバのものなら、その配送は処理しない(**必須**)。自分の共有受信箱に戻ってきた配送で、ローカルの関係を変えてはいけない。
+4. ダイジェストが違い、一覧が**完全に読めた**ときだけ、一覧にない関係を消してよい(**任意**)。この作業は、受信箱の返事とは別に実行するのが**任意**(返事を先に返すため)。
+5. 消されずに残った古い関係は、そのままにしてよい。相手が `Undo(Follow)` を送ったときに消える。
 
-## Reason
+## 理由
 
-There are two ways to be wrong.
+間違い方は二通りあります。
 
-| Mistake | Result | Can it be undone? |
+| 間違い | 結果 | 元に戻せるか |
 | --- | --- | --- |
-| Remove a relation that should stay | A person's posts silently stop appearing | No |
-| Keep a relation that should go | One extra delivery is sent | Yes (a later Undo removes it) |
+| 残すべき関係を消す | その人のタイムラインから、黙って投稿が消える | 戻せない |
+| 消すべき関係を残す | 一件余分に配送される | 戻せる(あとで Undo で消える) |
 
-The rules accept the second mistake to avoid the first.
+戻せない間違いを避けるために、戻せる間違いの方を選んでいます。
 
-## Sender side
+## 送る側
 
-As in FEP-8fcf: a delivery to a shared inbox by a local actor carries a `Collection-Synchronization` header with `collectionId`, `url`, and the SHA-256 digest of the sorted URIs of the accepted followers.
+FEP-8fcf のとおり。ローカルの actor が共有受信箱へ送る配送に、`Collection-Synchronization` ヘッダを付ける。中身は、`collectionId`、`url`、そして承認済みフォロワーの URI を並べ替えた一覧の SHA-256 ダイジェスト。
