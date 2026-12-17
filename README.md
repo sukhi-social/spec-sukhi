@@ -5,8 +5,18 @@ The home of the sukhi specifications, served at <https://spec.sukhi.social>.
 Each specification covers behaviour that can be seen from outside a server and that no listed standard states.
 The normative text is English (STE-100). Translations sit beside it and are not normative.
 
-This repository has no specification pages yet. They are moving here from
-[`docs/specs`](https://github.com/sukhi-social/sukhi-fedi/tree/main/docs/specs) in sukhi-fedi.
+Start with [How to read the specifications](specs/how-to-read.md) ([日本語](specs/how-to-read.ja.md)).
+
+| Id | Title | Topics |
+| --- | --- | --- |
+| [sukhi-1](specs/sukhi-1-signature-fallback.md) ([日本語](specs/sukhi-1-signature-fallback.ja.md)) | Signature scheme fallback | signatures, delivery |
+| [sukhi-2](specs/sukhi-2-follower-sync-guard.md) ([日本語](specs/sukhi-2-follower-sync-guard.ja.md)) | Safe reconciliation of followers collections | followers |
+| [sukhi-3](specs/sukhi-3-legacy-quote-profile.md) ([日本語](specs/sukhi-3-legacy-quote-profile.ja.md)) | Quote compatibility profile | quotes |
+| [sukhi-4](specs/sukhi-4-signer-binding.md) ([日本語](specs/sukhi-4-signer-binding.ja.md)) | Binding the signer to the claimed actor | signatures, security |
+
+All four are drafts, and sukhi implements them. They moved here from
+[`docs/specs`](https://github.com/sukhi-social/sukhi-fedi/tree/main/docs/specs) in sukhi-fedi,
+where they were numbered `sukhi-0001` to `sukhi-0004`.
 
 ## Identifiers
 
