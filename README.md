@@ -18,6 +18,36 @@ All four are drafts, and sukhi implements them. They moved here from
 [`docs/specs`](https://github.com/sukhi-social/sukhi-fedi/tree/main/docs/specs) in sukhi-fedi,
 where they were numbered `sukhi-0001` to `sukhi-0004`.
 
+## Building the site
+
+The pages are static HTML, built from the files in `specs/`. No script runs in them.
+
+```
+pnpm install
+pnpm build      # writes dist/
+```
+
+`site/build.mjs` reads the front matter of each file for the id, version, topics and names, and writes:
+
+- `/` and `/ja/`: the index, with the topics.
+- `/sukhi-<number>/`: a guide to one specification. What it is for, its versions with a short summary of each, and who implements it.
+- `/sukhi-<number>/<version>/`: the identifier page (the English text). An older version says that a newer one exists.
+- `/<lang>/sukhi-<number>-<title>/<version>/`: the readable URL.
+- `/sukhi-<number>/diff/<a>..<b>/`: what changed between two versions, with the changed words marked.
+- `/topics/<topic>/`, `/how-to-read/`, and the same under `/ja/`.
+
+### Versions
+
+The file `specs/sukhi-<number>-<title>.md` is always the newest version. When a new version is written, copy the old one to
+`specs/older/sukhi-<number>-<title>.v<version>.md` (and `.v<version>.ja.md`) first. The front matter of every version has `version`,
+and every version after the first needs `changes:`, one or two sentences on what changed. The guide and the diff page show it.
+
+### Who implements it
+
+`data/implementations.json` lists servers and the versions they implement. Add a server by pull request.
+
+Topic names for each language are in `site/topics.json`. `.github/workflows/pages.yml` publishes `dist/` to GitHub Pages when `main` changes, and builds (without publishing) for a pull request.
+
 ## Identifiers
 
 - A specification is named `sukhi-<number>`: `sukhi-1`, `sukhi-2`, … `sukhi-10000`.
@@ -65,6 +95,8 @@ A copy must credit the specification and its `authors` (and `translators`, for a
 
 ## Not decided yet
 
+- How a draft that changes under the same version number is shown (a date, and the hash below, are the candidates).
 - Whether `/<version>` can be left out to mean the latest version.
 - A hash of the normative English text, printed next to the identifier as a check. It would never be part of the name.
+- A redirect from an old title in a readable URL to the current one. GitHub Pages has no redirect file, so it would be a small page for each old title. Not built yet.
 - The licence for code (for example the checker). It will be chosen when code arrives here.
